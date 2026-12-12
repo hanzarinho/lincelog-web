@@ -185,7 +185,7 @@ function UsersTab() {
   const [modal, setModal] = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => authApi.listUsers()).then((d) => d && setItems(Array.isArray(d) ? d : []))
+  const fetch = () => run(() => authApi.listUsers()).then((d) => d && setItems(Array.isArray(d) ? d : (d?.data ?? [])))
   useEffect(() => { fetch() }, [])
 
   const cols = [

@@ -18,10 +18,8 @@ export default function PurchaseOrders() {
   const { run, loading } = useApi()
 
   const fetchOrders = useCallback(async () => {
-    const data = await run(() =>
-      purchaseOrdersApi.list({ order_number: search || undefined, page })
-    )
-    if (data) { setOrders(data.data); setMeta(data) }
+    const data = await run(() => purchaseOrdersApi.list({ order_number: search || undefined, page }))
+    if (data?.data) { setOrders(data.data); setMeta(data) }
   }, [search, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])

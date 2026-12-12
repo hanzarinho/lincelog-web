@@ -16,7 +16,7 @@ export default function Billing() {
 
   const fetchOrders = useCallback(async () => {
     const data = await run(() => billingApi.list({ status: filterStatus || undefined, page }))
-    if (data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data); setMeta(data) }
   }, [filterStatus, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])

@@ -38,7 +38,7 @@ export default function Orders() {
       company_name: search || undefined,
       page,
     }))
-    if (data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data); setMeta(data) }
   }, [filterStatus, search, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])

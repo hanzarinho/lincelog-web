@@ -17,7 +17,7 @@ export default function Clients() {
 
   const fetchClients = useCallback(async () => {
     const data = await run(() => clientsApi.list({ search: search || undefined, page }))
-    if (data) { setClients(data.data); setMeta(data) }
+    if (data?.data) { setClients(data.data); setMeta(data) }
   }, [search, page])
 
   useEffect(() => { fetchClients() }, [fetchClients])

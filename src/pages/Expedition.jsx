@@ -18,7 +18,7 @@ export default function Expedition() {
 
   const fetchRoutes = useCallback(async () => {
     const data = await run(() => expeditionApi.list({ page }))
-    if (data) { setRoutes(data.data); setMeta(data) }
+    if (data?.data) { setRoutes(data.data); setMeta(data) }
   }, [page])
 
   useEffect(() => { fetchRoutes() }, [fetchRoutes])
