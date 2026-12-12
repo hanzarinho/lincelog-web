@@ -37,7 +37,7 @@ export default function OrderPrint({ order, onClose }) {
           </div>
           <div style={{ textAlign: 'right' }}>
             <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>PEDIDO DE SEPARAÇÃO</p>
-            <p style={{ fontSize: 18, fontWeight: 800, margin: '2px 0 0', color: '#1d4ed8' }}>
+            <p style={{ fontSize: 18, fontWeight: 800, margin: '2px 0 0', color: '#be123c' }}>
               {order.order_number}
             </p>
           </div>
@@ -69,7 +69,7 @@ export default function OrderPrint({ order, onClose }) {
       {/* Itens do pedido */}
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
         <thead>
-          <tr style={{ background: '#1d4ed8', color: '#fff' }}>
+          <tr style={{ background: '#be123c', color: '#fff' }}>
             <th style={thStyle}>Código</th>
             <th style={thStyle}>Produto</th>
             <th style={{ ...thStyle, textAlign: 'right' }}>Un.</th>

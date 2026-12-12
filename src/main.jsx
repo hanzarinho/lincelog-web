@@ -17,7 +17,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           toastOptions={{
             duration: 4000,
             style: { fontSize: '14px' },
-            success: { iconTheme: { primary: '#2563eb', secondary: '#fff' } },
+            success: { iconTheme: { primary: '#e11d48', secondary: '#fff' } },
           }}
         />
       </AuthProvider>

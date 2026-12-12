@@ -40,7 +40,7 @@ export default function RomaneioPrint({ manifest, onClose }) {
           </div>
           <div style={{ textAlign: 'right' }}>
             <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>ROMANEIO DE CARGA</p>
-            <p style={{ fontSize: 18, fontWeight: 800, margin: '2px 0 0', color: '#1d4ed8' }}>
+            <p style={{ fontSize: 18, fontWeight: 800, margin: '2px 0 0', color: '#be123c' }}>
               {route_number}
             </p>
           </div>
@@ -63,7 +63,7 @@ export default function RomaneioPrint({ manifest, onClose }) {
       </p>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
         <thead>
-          <tr style={{ background: '#1d4ed8', color: '#fff' }}>
+          <tr style={{ background: '#be123c', color: '#fff' }}>
             <th style={thStyle}>#</th>
             <th style={thStyle}>Nº Pedido</th>
             <th style={thStyle}>NF-e</th>
@@ -92,7 +92,7 @@ export default function RomaneioPrint({ manifest, onClose }) {
           ))}
         </tbody>
         <tfoot>
-          <tr style={{ background: '#1e3a8a', color: '#fff' }}>
+          <tr style={{ background: '#881337', color: '#fff' }}>
             <td colSpan={5} style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>TOTAIS</td>
             <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{total_boxes}</td>
             <td style={tdStyle} />
@@ -119,7 +119,7 @@ export default function RomaneioPrint({ manifest, onClose }) {
 function InfoBox({ label, value, highlight }) {
   return (
     <div style={{
-      border: `1px solid ${highlight ? '#1d4ed8' : '#d1d5db'}`,
+      border: `1px solid ${highlight ? '#be123c' : '#d1d5db'}`,
       borderRadius: 6,
       padding: '6px 10px',
       background: highlight ? '#eff6ff' : '#f9fafb',
@@ -127,7 +127,7 @@ function InfoBox({ label, value, highlight }) {
       <p style={{ margin: 0, fontSize: 9, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         {label}
       </p>
-      <p style={{ margin: '2px 0 0', fontWeight: 700, fontSize: 13, color: highlight ? '#1d4ed8' : '#111' }}>
+      <p style={{ margin: '2px 0 0', fontWeight: 700, fontSize: 13, color: highlight ? '#be123c' : '#111' }}>
         {value}
       </p>
     </div>
