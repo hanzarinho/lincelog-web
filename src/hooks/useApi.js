@@ -25,13 +25,18 @@ export function useApi({ showError = true, showSuccess = false, successMsg = 'Op
       if (showSuccess) toast.success(successMsg)
       return response.data
     } catch (err) {
-      const message =
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        err.message ||
-        'Erro inesperado.'
-      setError(message)
-      if (showError) toast.error(message)
+      // Não mostra toast se foi erro 500 que o interceptor já vai retentar
+      const status = err.response?.status
+      const isRetrying = status >= 500 && (err.config?._retryCount ?? 0) < 3
+      if (!isRetrying) {
+        const message =
+          err.response?.data?.error ||
+          err.response?.data?.message ||
+          err.message ||
+          'Erro inesperado.'
+        setError(message)
+        if (showError) toast.error(message)
+      }
       return null
     } finally {
       setLoading(false)
