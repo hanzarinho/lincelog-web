@@ -45,16 +45,11 @@ api.interceptors.response.use(
     ) {
       originalRequest._retryCount = (originalRequest._retryCount || 0) + 1
       if (originalRequest._retryCount <= 3) {
-        const delay = originalRequest._retryCount * 2000  // 2s, 4s, 6s
+        const delay = originalRequest._retryCount * 2000
         await new Promise((resolve) => setTimeout(resolve, delay))
         return api(originalRequest)
       }
-      // Após 3 tentativas: se for rota autenticada, pode ser token inválido — desloga
-      const isAuthRoute = !!localStorage.getItem('access_token')
-      if (isAuthRoute && !originalRequest.url.includes('/auth/login')) {
-        _logout()
-        return Promise.reject(error)
-      }
+      // Após 3 tentativas esgotadas: NÃO faz logout — apenas propaga o erro
     }
 
     // 401 e não é a própria rota de refresh
