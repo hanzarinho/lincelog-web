@@ -177,16 +177,13 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   const [invoice,      setInvoice]      = useState(null)
   const [loadInvoice,  setLoadInvoice]  = useState(false)
 
-  // Busca NF-e sempre que o modal abrir — não depende de has_invoice
+  // Busca NF-e sempre que o modal abrir — mesmo padrão do InvoiceFilesModal do Faturamento
   useEffect(() => {
     if (!order?.id) return
     setLoadInvoice(true)
     billingApi.getInvoice(order.id)
-      .then(({ data }) => {
-        const inv = data?.data ?? data
-        if (inv?.id) setInvoice(inv)   // só salva se veio um invoice de verdade
-      })
-      .catch(() => {})                  // 404 = sem invoice, ignora silenciosamente
+      .then(({ data }) => setInvoice(data.data))
+      .catch(() => {})
       .finally(() => setLoadInvoice(false))
   }, [order?.id])
 
@@ -247,7 +244,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
         </div>
 
         {/* ── Nota Fiscal / Arquivos ─────────────────────────────────────── */}
-        {(order.has_invoice || invoice) && (
+        {(invoice || loadInvoice) && (
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-700">
               Nota Fiscal
