@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
-import { ordersApi, clientsApi, productsApi } from '@/api'
+import { ordersApi, clientsApi, productsApi, billingApi } from '@/api'
 import { Button, Table, Badge, Modal, Input, Select, PageHeader, SearchBar, Pagination, ConfirmDialog } from '@/components/ui'
-import { Plus, Printer, Eye } from 'lucide-react'
+import { Plus, Printer, Eye, FileDown, FileCode, Receipt, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApi } from '@/hooks/useApi'
 import { usePermission } from '@/hooks/usePermission'
@@ -166,8 +166,26 @@ export default function Orders() {
 
 // ── Modal de visualização do pedido ──────────────────────────────────────────
 function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
-  const items = order?.items ?? []
+  const items    = order?.items ?? []
   const totalQty = items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
+
+  const [invoice,      setInvoice]      = useState(null)
+  const [loadInvoice,  setLoadInvoice]  = useState(false)
+
+  // Busca NF-e se o pedido tiver invoice vinculada
+  useEffect(() => {
+    if (!order?.has_invoice) return
+    setLoadInvoice(true)
+    billingApi.getInvoice(order.id)
+      .then(({ data }) => setInvoice(data.data))
+      .catch(() => {})
+      .finally(() => setLoadInvoice(false))
+  }, [order?.id, order?.has_invoice])
+
+  const openUrl = (url, label) => {
+    if (!url) { toast.error(`${label} não disponível.`); return }
+    window.open(url, '_blank')
+  }
 
   return (
     <Modal
@@ -207,11 +225,11 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
 
         {/* ── Dados gerais ───────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <InfoField label="Cliente"       value={order.client ?? '—'} />
-          <InfoField label="Cidade"        value={order.city ?? '—'} />
-          <InfoField label="Vendedor"      value={order.seller ?? '—'} />
-          <InfoField label="Data"          value={order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : '—'} />
-          <InfoField label="Separador"     value={order.separator ?? '—'} />
+          <InfoField label="Cliente"         value={order.client ?? '—'} />
+          <InfoField label="Cidade"          value={order.city ?? '—'} />
+          <InfoField label="Vendedor"        value={order.seller ?? '—'} />
+          <InfoField label="Data"            value={order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : '—'} />
+          <InfoField label="Separador"       value={order.separator ?? '—'} />
           <InfoField label="Total de Caixas" value={order.total_boxes ?? '—'} />
           {order.notes && (
             <div className="col-span-2 sm:col-span-3">
@@ -219,6 +237,58 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
             </div>
           )}
         </div>
+
+        {/* ── Nota Fiscal / Arquivos ─────────────────────────────────────── */}
+        {order.has_invoice && (
+          <div>
+            <p className="mb-2 text-sm font-semibold text-gray-700">
+              Nota Fiscal
+              {invoice?.nfe_number && (
+                <span className="ml-2 text-xs font-normal text-gray-500">Nº {invoice.nfe_number}</span>
+              )}
+            </p>
+
+            {loadInvoice ? (
+              <div className="flex items-center gap-2 text-sm text-gray-400 py-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Carregando arquivos...
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {/* DANFE PDF */}
+                <button
+                  onClick={() => openUrl(invoice?.nfe_pdf_download, 'DANFE')}
+                  disabled={!invoice?.nfe_pdf_download}
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <FileDown className="h-4 w-4 text-brand-600" />
+                  DANFE (PDF)
+                </button>
+
+                {/* XML */}
+                <button
+                  onClick={() => openUrl(invoice?.nfe_xml_download, 'XML da NF-e')}
+                  disabled={!invoice?.nfe_xml_download}
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <FileCode className="h-4 w-4 text-brand-600" />
+                  XML da NF-e
+                </button>
+
+                {/* Boleto — só se existir */}
+                {invoice?.boleto_download && (
+                  <button
+                    onClick={() => openUrl(invoice.boleto_download, 'Boleto')}
+                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700"
+                  >
+                    <Receipt className="h-4 w-4 text-brand-600" />
+                    Boleto Bancário
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── Itens do pedido ────────────────────────────────────────────── */}
         <div>
@@ -279,40 +349,6 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
 }
 
 // ── Campo de informação ───────────────────────────────────────────────────────
-function InfoField({ label, value }) {
-  return (
-    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2.5">
-      <p className="text-xs text-gray-500 uppercase tracking-wider mb-0.5">{label}</p>
-      <p className="text-sm font-semibold text-gray-900">{value}</p>
-    </div>
-  )
-}
-
-// ── Linha do tempo do status ──────────────────────────────────────────────────
-const TIMELINE = [
-  { status: 'pedido_gerado',    label: 'Gerado' },
-  { status: 'em_separacao',     label: 'Em Separação' },
-  { status: 'separado',         label: 'Separado' },
-  { status: 'em_rota',          label: 'Em Rota' },
-  { status: 'entregue',         label: 'Entregue' },
-]
-
-const TERMINAL_STATUS = { cancelado: 'Cancelado', erro: 'Erro', pedido_com_falta: 'Com Falta' }
-
-function StatusTimeline({ status }) {
-  if (TERMINAL_STATUS[status]) {
-    return (
-      <div className={`rounded-lg px-4 py-3 text-sm font-medium text-center ${
-        status === 'cancelado' ? 'bg-red-50 text-red-700 border border-red-200' :
-        status === 'pedido_com_falta' ? 'bg-orange-50 text-orange-700 border border-orange-200' :
-        'bg-red-50 text-red-700 border border-red-200'
-      }`}>
-        Status: {TERMINAL_STATUS[status]}
-      </div>
-    )
-  }
-
-  const currentIdx = TIMELINE.findIndex((s) => s.status === status)
 
   return (
     <div>
