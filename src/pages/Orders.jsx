@@ -177,19 +177,18 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   const [invoice,      setInvoice]      = useState(null)
   const [loadInvoice,  setLoadInvoice]  = useState(false)
 
-  // Busca NF-e se o pedido tiver invoice vinculada
+  // Busca NF-e sempre que o modal abrir — não depende de has_invoice
   useEffect(() => {
-    if (!order?.has_invoice) return
+    if (!order?.id) return
     setLoadInvoice(true)
     billingApi.getInvoice(order.id)
       .then(({ data }) => {
-        // A API retorna { data: { nfe_pdf_download, ... }, message: "OK" }
         const inv = data?.data ?? data
-        setInvoice(inv)
+        if (inv?.id) setInvoice(inv)   // só salva se veio um invoice de verdade
       })
-      .catch(() => {})
+      .catch(() => {})                  // 404 = sem invoice, ignora silenciosamente
       .finally(() => setLoadInvoice(false))
-  }, [order?.id, order?.has_invoice])
+  }, [order?.id])
 
   const openUrl = (url, label) => {
     if (!url) { toast.error(`${label} não disponível.`); return }
@@ -248,7 +247,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
         </div>
 
         {/* ── Nota Fiscal / Arquivos ─────────────────────────────────────── */}
-        {order.has_invoice && (
+        {(order.has_invoice || invoice) && (
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-700">
               Nota Fiscal
