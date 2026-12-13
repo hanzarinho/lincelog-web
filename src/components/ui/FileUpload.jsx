@@ -33,7 +33,9 @@ export default function FileUpload({ label, accept, onPresign, onComplete, disab
     setUploading(true)
 
     try {
-      const { upload_url, file_key } = await onPresign(selected.name, selected.type)
+      // Normaliza o content-type — browsers podem reportar text/xml, application/xml ou vazio
+      const contentType = selected.type || (selected.name.endsWith('.xml') ? 'text/xml' : 'application/octet-stream')
+      const { upload_url, file_key } = await onPresign(selected.name, contentType)
       await uploadToR2(upload_url, selected, setProgress)
       setDone(true)
       onComplete?.(file_key)
