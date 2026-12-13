@@ -23,7 +23,7 @@ export default function Products() {
 
   const fetchProducts = useCallback(async () => {
     const data = await run(() => productsApi.list({ search: search || undefined, page }))
-    if (data?.data) { setProducts(data.data); setMeta(data) }
+    if (data?.data) { setProducts(data.data.data ?? []); setMeta(data.data) }
   }, [search, page])
 
   useEffect(() => { fetchProducts() }, [fetchProducts])

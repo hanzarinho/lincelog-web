@@ -47,7 +47,7 @@ function CarriersTab() {
   const [modal, setModal] = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => carriersApi.list()).then((d) => d && setItems(d.data ?? []))
+  const fetch = () => run(() => carriersApi.list()).then((d) => d && setItems(d.data?.data ?? d.data ?? []))
   useEffect(() => { fetch() }, [])
 
   const cols = [
@@ -82,7 +82,7 @@ function DriversTab() {
   const [modal, setModal] = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => driversApi.list()).then((d) => d && setItems(d.data ?? []))
+  const fetch = () => run(() => driversApi.list()).then((d) => d && setItems(d.data?.data ?? d.data ?? []))
   useEffect(() => { fetch() }, [])
 
   const cols = [
@@ -116,10 +116,10 @@ function VehiclesTab() {
   const [modal,    setModal]    = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => vehiclesApi.list()).then((d) => d && setItems(d.data ?? []))
+  const fetch = () => run(() => vehiclesApi.list()).then((d) => d && setItems(d.data?.data ?? d.data ?? []))
   useEffect(() => {
     fetch()
-    carriersApi.list().then(({ data }) => setCarriers(data.data ?? []))
+    carriersApi.list().then(({ data }) => setCarriers(data.data?.data ?? []))
   }, [])
 
   const cols = [
@@ -153,7 +153,7 @@ function SeparatorsTab() {
   const [modal, setModal] = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => separatorsApi.list()).then((d) => d && setItems(d.data ?? []))
+  const fetch = () => run(() => separatorsApi.list()).then((d) => d && setItems(d.data?.data ?? d.data ?? []))
   useEffect(() => { fetch() }, [])
 
   const cols = [
@@ -185,7 +185,7 @@ function UsersTab() {
   const [modal, setModal] = useState(null)
   const { run, loading } = useApi()
 
-  const fetch = () => run(() => authApi.listUsers()).then((d) => d && setItems(Array.isArray(d) ? d : (d?.data ?? [])))
+  const fetch = () => run(() => authApi.listUsers()).then((d) => d && setItems(Array.isArray(d) ? d : (d?.data?.data ?? d?.data ?? [])))
   useEffect(() => { fetch() }, [])
 
   const cols = [

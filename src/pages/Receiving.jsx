@@ -16,7 +16,7 @@ export default function Receiving() {
 
   const fetchOrders = useCallback(async () => {
     const data = await run(() => receivingApi.listPending({ search: search || undefined, page }))
-    if (data?.data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data.data ?? []); setMeta(data.data) }
   }, [search, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])

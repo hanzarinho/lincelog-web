@@ -19,11 +19,11 @@ export default function PurchaseOrders() {
 
   const fetchOrders = useCallback(async () => {
     const data = await run(() => purchaseOrdersApi.list({ order_number: search || undefined, page }))
-    if (data?.data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data.data ?? []); setMeta(data.data) }
   }, [search, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
-  useEffect(() => { carriersApi.list().then(({ data }) => setCarriers(data.data ?? [])) }, [])
+  useEffect(() => { carriersApi.list().then(({ data }) => setCarriers(data.data?.data ?? [])) }, [])
 
   const columns = [
     { key: 'order_number',  label: 'Nº Ordem' },

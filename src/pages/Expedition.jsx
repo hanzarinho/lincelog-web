@@ -18,7 +18,7 @@ export default function Expedition() {
 
   const fetchRoutes = useCallback(async () => {
     const data = await run(() => expeditionApi.list({ page }))
-    if (data?.data) { setRoutes(data.data); setMeta(data) }
+    if (data?.data) { setRoutes(data.data.data ?? []); setMeta(data.data) }
   }, [page])
 
   useEffect(() => { fetchRoutes() }, [fetchRoutes])
@@ -112,9 +112,9 @@ function CreateRouteModal({ onClose, onCreated }) {
   const { run, loading } = useApi({ showSuccess: true, successMsg: 'Roteiro criado.' })
 
   useEffect(() => {
-    carriersApi.list().then(({ data }) => setCarriers(data.data ?? []))
-    driversApi.list().then(({ data }) => setDrivers(data.data ?? []))
-    vehiclesApi.list().then(({ data }) => setVehicles(data.data ?? []))
+    carriersApi.list().then(({ data }) => setCarriers(data.data?.data ?? []))
+    driversApi.list().then(({ data }) => setDrivers(data.data?.data ?? []))
+    vehiclesApi.list().then(({ data }) => setVehicles(data.data?.data ?? []))
     ordersApi.list({ status: 'separado', per_page: 100 }).then(({ data }) => setAvailable(data.data?.data ?? []))
   }, [])
 

@@ -23,7 +23,7 @@ export function useApi({ showError = true, showSuccess = false, successMsg = 'Op
     try {
       const response = await apiFn()
       if (showSuccess) toast.success(successMsg)
-      return response.data?.data ?? response.data
+      return response.data
     } catch (err) {
       const message =
         err.response?.data?.error ||

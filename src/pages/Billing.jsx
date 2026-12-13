@@ -16,7 +16,7 @@ export default function Billing() {
 
   const fetchOrders = useCallback(async () => {
     const data = await run(() => billingApi.list({ status: filterStatus || undefined, page }))
-    if (data?.data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data.data ?? []); setMeta(data.data) }
   }, [filterStatus, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
@@ -122,7 +122,7 @@ function CompleteSepModal({ order, onClose, onDone }) {
   const { run, loading } = useApi({ showSuccess: true, successMsg: 'Separação concluída.' })
 
   useEffect(() => {
-    separatorsApi.list().then(({ data }) => setSeparators(data.data ?? []))
+    separatorsApi.list().then(({ data }) => setSeparators(data.data?.data ?? []))
   }, [])
 
   const handleSave = async () => {

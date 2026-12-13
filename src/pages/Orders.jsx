@@ -38,7 +38,7 @@ export default function Orders() {
       company_name: search || undefined,
       page,
     }))
-    if (data?.data) { setOrders(data.data); setMeta(data) }
+    if (data?.data) { setOrders(data.data.data ?? []); setMeta(data.data) }
   }, [filterStatus, search, page])
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
@@ -126,7 +126,7 @@ function CreateOrderModal({ onClose, onCreated }) {
   const { run, loading } = useApi({ showSuccess: true, successMsg: 'Pedido criado.' })
 
   useEffect(() => {
-    clientsApi.list().then(({ data }) => setClients(data.data ?? []))
+    clientsApi.list().then(({ data }) => setClients(data.data?.data ?? []))
     productsApi.list({ active: true, per_page: 100 }).then(({ data }) => setProducts(data.data?.data ?? []))
   }, [])
 
