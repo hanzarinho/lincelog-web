@@ -1,16 +1,30 @@
 import { useEffect, useState, useCallback } from 'react'
 import { billingApi, separatorsApi } from '@/api'
 import { Button, Table, Badge, Modal, Input, Select, PageHeader, Pagination, FileUpload } from '@/components/ui'
-import { Play, CheckCircle, AlertTriangle, FileText } from 'lucide-react'
+import { Play, CheckCircle, AlertTriangle, FileText, FileDown, FileCode, Receipt } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApi } from '@/hooks/useApi'
 
+// ── Helper: busca presigned URL de download e abre numa nova aba ──────────────
+async function downloadFile(fileKey, label) {
+  if (!fileKey) { toast.error(`${label} não disponível.`); return }
+  try {
+    const { data } = await billingApi.getInvoice._download
+      ? billingApi.getInvoice._download(fileKey)
+      : await import('@/api').then(({ storageApi }) => storageApi.download(fileKey))
+    window.open(data.data?.download_url || data.download_url, '_blank')
+  } catch {
+    toast.error(`Erro ao baixar ${label}.`)
+  }
+}
+
 export default function Billing() {
-  const [orders,     setOrders]     = useState([])
-  const [meta,       setMeta]       = useState({ page: 1, total_pages: 1 })
-  const [filterStatus, setFilter]   = useState('')
-  const [page,       setPage]       = useState(1)
-  const [modal,      setModal]      = useState(null)  // { type, order }
+  const [orders,       setOrders]     = useState([])
+  const [meta,         setMeta]       = useState({ page: 1, total_pages: 1 })
+  const [filterStatus, setFilter]     = useState('')
+  const [page,         setPage]       = useState(1)
+  const [modal,        setModal]      = useState(null)
+  const [invoiceModal, setInvoiceModal] = useState(null)  // order para ver NF-e
 
   const { run, loading } = useApi()
 
@@ -22,7 +36,7 @@ export default function Billing() {
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
   const handleStartSep = async (order) => {
-    const result = await run(() => billingApi.startSeparation(order.id),)
+    const result = await run(() => billingApi.startSeparation(order.id))
     if (result !== null) { toast.success('Pedido liberado para separação.'); fetchOrders() }
   }
 
@@ -35,10 +49,19 @@ export default function Billing() {
     { key: 'has_invoice',  label: 'NF-e', render: (r) => r.has_invoice
       ? <Badge value="entregue" label="Sim" />
       : <Badge value="pedido_gerado" label="Não" /> },
-    { key: 'actions',      label: '', cellClassName: 'text-right', render: (r) => (
-      <div className="flex gap-1 justify-end">
+    { key: 'actions', label: '', cellClassName: 'text-right', render: (r) => (
+      <div className="flex gap-1 justify-end flex-wrap">
+        {/* Botões de download — só aparecem quando há NF-e */}
+        {r.has_invoice && (
+          <Button size="sm" variant="secondary" icon={FileDown}
+            onClick={(e) => { e.stopPropagation(); setInvoiceModal(r) }}>
+            Arquivos
+          </Button>
+        )}
+
         {r.status === 'pedido_gerado' && (
-          <Button size="sm" icon={Play} onClick={(e) => { e.stopPropagation(); handleStartSep(r) }}>
+          <Button size="sm" icon={Play}
+            onClick={(e) => { e.stopPropagation(); handleStartSep(r) }}>
             Separar
           </Button>
         )}
@@ -84,41 +107,110 @@ export default function Billing() {
       <Table columns={columns} data={orders} loading={loading} />
       <Pagination page={meta.page} totalPages={meta.total_pages} onPageChange={setPage} />
 
-      {/* Modal completar separação */}
       {modal?.type === 'complete' && (
-        <CompleteSepModal
-          order={modal.order}
-          onClose={() => setModal(null)}
-          onDone={() => { setModal(null); fetchOrders() }}
-        />
+        <CompleteSepModal order={modal.order} onClose={() => setModal(null)}
+          onDone={() => { setModal(null); fetchOrders() }} />
       )}
-
-      {/* Modal sinalizar falta */}
       {modal?.type === 'shortage' && (
-        <ShortageModal
-          order={modal.order}
-          onClose={() => setModal(null)}
-          onDone={() => { setModal(null); fetchOrders() }}
-        />
+        <ShortageModal order={modal.order} onClose={() => setModal(null)}
+          onDone={() => { setModal(null); fetchOrders() }} />
       )}
-
-      {/* Modal emitir NF-e */}
       {modal?.type === 'invoice' && (
-        <InvoiceModal
-          order={modal.order}
-          onClose={() => setModal(null)}
-          onDone={() => { setModal(null); fetchOrders() }}
-        />
+        <InvoiceModal order={modal.order} onClose={() => setModal(null)}
+          onDone={() => { setModal(null); fetchOrders() }} />
+      )}
+      {invoiceModal && (
+        <InvoiceFilesModal order={invoiceModal} onClose={() => setInvoiceModal(null)} />
       )}
     </div>
   )
 }
 
+// ── Modal arquivos da NF-e (download) ─────────────────────────────────────────
+function InvoiceFilesModal({ order, onClose }) {
+  const [invoice, setInvoice] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    billingApi.getInvoice(order.id)
+      .then(({ data }) => setInvoice(data.data))
+      .catch(() => toast.error('Erro ao carregar arquivos da NF-e.'))
+      .finally(() => setLoading(false))
+  }, [order.id])
+
+  const openUrl = (url, label) => {
+    if (!url) { toast.error(`${label} não disponível.`); return }
+    window.open(url, '_blank')
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Arquivos — ${order.order_number}`} size="sm">
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+        </div>
+      ) : !invoice ? (
+        <p className="text-sm text-gray-500">Nenhum arquivo encontrado.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {invoice.nfe_number && (
+            <div className="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3">
+              <p className="text-xs text-gray-500 uppercase tracking-wider">Nº Nota Fiscal</p>
+              <p className="font-semibold text-gray-900 mt-0.5">{invoice.nfe_number}</p>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-gray-700">Downloads</p>
+
+            <button
+              onClick={() => openUrl(invoice.nfe_pdf_download, 'DANFE')}
+              disabled={!invoice.nfe_pdf_download}
+              className="flex items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 text-left hover:bg-brand-50 hover:border-brand-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FileDown className="h-5 w-5 text-brand-600 shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-gray-900">DANFE (PDF)</p>
+                <p className="text-xs text-gray-500">Documento Auxiliar da Nota Fiscal</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => openUrl(invoice.nfe_xml_download, 'XML da NF-e')}
+              disabled={!invoice.nfe_xml_download}
+              className="flex items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 text-left hover:bg-brand-50 hover:border-brand-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FileCode className="h-5 w-5 text-brand-600 shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-gray-900">XML da NF-e</p>
+                <p className="text-xs text-gray-500">Arquivo estruturado para sistemas</p>
+              </div>
+            </button>
+
+            {invoice.boleto_download && (
+              <button
+                onClick={() => openUrl(invoice.boleto_download, 'Boleto')}
+                className="flex items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 text-left hover:bg-brand-50 hover:border-brand-300 transition-colors"
+              >
+                <Receipt className="h-5 w-5 text-brand-600 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Boleto Bancário</p>
+                  <p className="text-xs text-gray-500">PDF do boleto para pagamento</p>
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 // ── Modal completar separação ─────────────────────────────────────────────────
 function CompleteSepModal({ order, onClose, onDone }) {
-  const [separators,   setSeparators]   = useState([])
-  const [separatorId,  setSeparatorId]  = useState('')
-  const [totalBoxes,   setTotalBoxes]   = useState('')
+  const [separators, setSeparators] = useState([])
+  const [separatorId, setSeparatorId] = useState('')
+  const [totalBoxes, setTotalBoxes] = useState('')
   const { run, loading } = useApi({ showSuccess: true, successMsg: 'Separação concluída.' })
 
   useEffect(() => {
@@ -181,10 +273,10 @@ function ShortageModal({ order, onClose, onDone }) {
 
 // ── Modal emitir NF-e ─────────────────────────────────────────────────────────
 function InvoiceModal({ order, onClose, onDone }) {
-  const [nfeNumber, setNfeNumber]   = useState('')
-  const [nfePdfKey, setNfePdfKey]   = useState('')
-  const [nfeXmlKey, setNfeXmlKey]   = useState('')
-  const [boletoKey, setBoletoKey]   = useState('')
+  const [nfeNumber, setNfeNumber] = useState('')
+  const [nfePdfKey, setNfePdfKey] = useState('')
+  const [nfeXmlKey, setNfeXmlKey] = useState('')
+  const [boletoKey, setBoletoKey] = useState('')
   const { run, loading } = useApi({ showSuccess: true, successMsg: 'NF-e vinculada ao pedido.' })
 
   const handleSave = async () => {
@@ -195,7 +287,7 @@ function InvoiceModal({ order, onClose, onDone }) {
     if (result) onDone()
   }
 
-  const getPresign = (type) => async (name, mime) => {
+  const getPresign = (type) => async (name) => {
     const { data } = await billingApi.presign(type, name)
     return data.data
   }
