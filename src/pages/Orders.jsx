@@ -61,7 +61,12 @@ export default function Orders() {
     setLoadingView(true)
     try {
       const { data } = await ordersApi.get(order.id)
-      setViewOrder(data.data)
+      const fullOrder = data.data
+      // Garante que has_invoice da listagem é preservado caso o detalhe não tenha
+      if (!fullOrder.has_invoice && order.has_invoice) {
+        fullOrder.has_invoice = true
+      }
+      setViewOrder(fullOrder)
     } catch {
       toast.error('Erro ao carregar pedido.')
     } finally {
@@ -177,7 +182,11 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
     if (!order?.has_invoice) return
     setLoadInvoice(true)
     billingApi.getInvoice(order.id)
-      .then(({ data }) => setInvoice(data.data))
+      .then(({ data }) => {
+        // A API retorna { data: { nfe_pdf_download, ... }, message: "OK" }
+        const inv = data?.data ?? data
+        setInvoice(inv)
+      })
       .catch(() => {})
       .finally(() => setLoadInvoice(false))
   }, [order?.id, order?.has_invoice])
