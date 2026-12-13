@@ -45,39 +45,5 @@
 
 /* ── Impressão (@media print) ────────────────────────────────────────────── */
 @media print {
-  /* Oculta tudo exceto o componente de impressão */
-  body > #root > * {
-    display: none !important;
-  }
-
-  .print-content {
-    display: block !important;
-    position: fixed;
-    inset: 0;
-    background: white;
-    z-index: 9999;
-    padding: 20mm;
-    font-size: 11pt;
-    color: black;
-  }
-
-  /* Remove sombras e bordas decorativas */
-  .print-content * {
-    box-shadow: none !important;
-    color: black !important;
-  }
-
-  /* Quebra de página */
-  .page-break {
-    page-break-before: always;
-  }
-
-  /* Tabelas não quebram em linhas */
-  table {
-    page-break-inside: auto;
-  }
-  tr {
-    page-break-inside: avoid;
-    page-break-after: auto;
-  }
+  /* Tudo é gerenciado pela nova janela de impressão — não ocultar nada aqui */
 }

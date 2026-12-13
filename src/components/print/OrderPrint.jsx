@@ -1,273 +1,187 @@
 import { useEffect } from 'react'
 
 /**
- * Layout de impressão do Pedido de Separação.
- * Busca o pedido completo com itens antes de renderizar.
+ * Abre uma nova janela com o pedido formatado e dispara window.print().
+ * Usa uma janela isolada para evitar conflitos com o CSS do app.
  */
 export default function OrderPrint({ order, onClose }) {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      window.print()
-      const afterPrint = () => { onClose(); window.removeEventListener('afterprint', afterPrint) }
-      window.addEventListener('afterprint', afterPrint)
-    }, 400)
-    return () => clearTimeout(timer)
-  }, [onClose])
+    const items  = order?.items ?? []
+    const date   = order?.created_at
+      ? new Date(order.created_at).toLocaleDateString('pt-BR')
+      : '—'
 
-  const items = order?.items ?? []
-  const date  = order?.created_at
-    ? new Date(order.created_at).toLocaleDateString('pt-BR')
-    : '—'
+    const totalQty = items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
+      .toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
-  return (
-    <div className="print-content">
-      <style>{`
-        @media print {
-          @page { size: A4; margin: 12mm 15mm; }
-        }
-      `}</style>
-
-      {/* ── Cabeçalho ──────────────────────────────────────────────────────── */}
-      <div style={styles.header}>
-        <div>
-          <div style={styles.logo}>L</div>
-          <div>
-            <div style={styles.logoName}>LinceLog</div>
-            <div style={styles.logoSub}>Sistema de Gestão Logística</div>
-          </div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={styles.docLabel}>PEDIDO DE SEPARAÇÃO</div>
-          <div style={styles.docNumber}>{order?.order_number ?? '—'}</div>
-        </div>
-      </div>
-
-      {/* ── Dados do pedido ─────────────────────────────────────────────────── */}
-      <div style={styles.infoGrid}>
-        <InfoField label="Cliente" value={order?.client ?? '—'} />
-        <InfoField label="Cidade" value={order?.city ?? '—'} />
-        <InfoField label="Vendedor" value={order?.seller ?? '—'} />
-        <InfoField label="Data" value={date} />
-        <InfoField label="Status" value={order?.status?.replace(/_/g, ' ') ?? '—'} />
-        <InfoField label="Nº Pedido" value={order?.order_number ?? '—'} />
-        {order?.notes && (
-          <div style={{ gridColumn: '1 / -1' }}>
-            <InfoField label="Observações" value={order.notes} />
-          </div>
-        )}
-      </div>
-
-      {/* ── Tabela de itens ─────────────────────────────────────────────────── */}
-      <div style={styles.sectionTitle}>ITENS DO PEDIDO</div>
-
-      <table style={styles.table}>
-        <thead>
-          <tr style={styles.thead}>
-            <th style={{ ...styles.th, width: '8%' }}>#</th>
-            <th style={{ ...styles.th, width: '15%' }}>Código</th>
-            <th style={{ ...styles.th, width: '45%' }}>Produto / Descrição</th>
-            <th style={{ ...styles.th, width: '8%', textAlign: 'center' }}>Un.</th>
-            <th style={{ ...styles.th, width: '12%', textAlign: 'right' }}>Qtd. Pedida</th>
-            <th style={{ ...styles.th, width: '12%', textAlign: 'right' }}>Qtd. Separada</th>
+    const rows = items.length === 0
+      ? `<tr><td colspan="6" style="text-align:center;padding:20px;color:#9ca3af;">Nenhum item no pedido.</td></tr>`
+      : items.map((item, idx) => `
+          <tr style="background:${idx % 2 === 0 ? '#f9fafb' : '#fff'}">
+            <td style="padding:5px 8px;border-bottom:1px solid #f3f4f6;color:#6b7280;">${idx + 1}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f3f4f6;font-family:monospace;font-size:10px;">${item.product_code ?? '—'}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f3f4f6;font-weight:500;">${item.product_name ?? '—'}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f3f4f6;text-align:center;">${item.unit ?? '—'}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f3f4f6;text-align:right;font-weight:700;">${Number(item.quantity ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td>
+            <td style="padding:5px 8px;border-bottom:2px solid #374151;text-align:right;">&nbsp;</td>
           </tr>
-        </thead>
-        <tbody>
-          {items.length === 0 ? (
-            <tr>
-              <td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: '#9ca3af', padding: '16px' }}>
-                Nenhum item no pedido.
-              </td>
-            </tr>
-          ) : (
-            items.map((item, idx) => (
-              <tr key={item.id ?? idx} style={{ background: idx % 2 === 0 ? '#f9fafb' : '#fff' }}>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{idx + 1}</td>
-                <td style={{ ...styles.td, fontFamily: 'monospace', fontSize: 10 }}>
-                  {item.product_code ?? '—'}
-                </td>
-                <td style={{ ...styles.td, fontWeight: 500 }}>
-                  {item.product_name ?? '—'}
-                </td>
-                <td style={{ ...styles.td, textAlign: 'center' }}>
-                  {item.unit ?? '—'}
-                </td>
-                <td style={{ ...styles.td, textAlign: 'right', fontWeight: 700 }}>
-                  {Number(item.quantity ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-                </td>
-                <td style={{ ...styles.td, textAlign: 'right', borderBottom: '1px solid #374151' }}>
-                  {/* Espaço para o separador preencher à mão */}
-                  &nbsp;
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-        <tfoot>
-          <tr style={{ background: '#be123c', color: '#fff' }}>
-            <td colSpan={4} style={{ ...styles.td, fontWeight: 700, textAlign: 'right', color: '#fff' }}>
-              TOTAL DE ITENS
-            </td>
-            <td style={{ ...styles.td, textAlign: 'right', fontWeight: 800, color: '#fff' }}>
-              {items.reduce((sum, i) => sum + Number(i.quantity ?? 0), 0)
-                .toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-            </td>
-            <td style={styles.td} />
-          </tr>
-        </tfoot>
-      </table>
+        `).join('')
 
-      {/* ── Resumo ──────────────────────────────────────────────────────────── */}
-      <div style={styles.summaryRow}>
-        <div style={styles.summaryBox}>
-          <div style={styles.summaryLabel}>Total de Produtos</div>
-          <div style={styles.summaryValue}>{items.length}</div>
-        </div>
-        <div style={styles.summaryBox}>
-          <div style={styles.summaryLabel}>Total de Unidades</div>
-          <div style={styles.summaryValue}>
-            {items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
-              .toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
-          </div>
-        </div>
-        <div style={{ ...styles.summaryBox, borderColor: '#be123c', background: '#fff1f2' }}>
-          <div style={{ ...styles.summaryLabel, color: '#be123c' }}>Total de Caixas</div>
-          <div style={{ ...styles.summaryValue, color: '#be123c', fontSize: 24 }}>______</div>
-        </div>
-      </div>
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Pedido ${order?.order_number ?? ''}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Arial', sans-serif; font-size: 11px; color: #111; background: #fff; padding: 15mm; }
+    @media print { @page { size: A4; margin: 12mm 15mm; } body { padding: 0; } }
 
-      {/* ── Assinaturas ─────────────────────────────────────────────────────── */}
-      <div style={styles.sigRow}>
-        <SignatureBox label="Separador" />
-        <SignatureBox label="Conferência de Volumes" />
-        <SignatureBox label="Faturamento / Liberação" />
-      </div>
+    /* Cabeçalho */
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #be123c; padding-bottom: 10px; margin-bottom: 14px; }
+    .logo-wrap { display: flex; align-items: center; gap: 10px; }
+    .logo-box { width: 36px; height: 36px; background: #be123c; color: #fff; border-radius: 8px; font-weight: 900; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+    .logo-name { font-size: 18px; font-weight: 800; color: #111; }
+    .logo-sub  { font-size: 10px; color: #6b7280; margin-top: 2px; }
+    .doc-label { font-size: 11px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .05em; text-align: right; }
+    .doc-number { font-size: 22px; font-weight: 900; color: #be123c; text-align: right; margin-top: 2px; }
 
-      {/* ── Rodapé ──────────────────────────────────────────────────────────── */}
-      <div style={styles.footer}>
-        <span>LinceLog — Documento gerado em {new Date().toLocaleString('pt-BR')}</span>
-        <span>Pedido: {order?.order_number ?? '—'}</span>
+    /* Info grid */
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 20px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; }
+    .info-label { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: .05em; }
+    .info-value { font-size: 11px; font-weight: 600; color: #111; }
+
+    /* Seção */
+    .section-title { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; margin-bottom: 6px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+
+    /* Tabela */
+    table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px; }
+    thead tr { background: #be123c; color: #fff; }
+    th { padding: 6px 8px; text-align: left; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #fff; }
+    tfoot tr { background: #881337; color: #fff; }
+    tfoot td { padding: 6px 8px; font-weight: 700; color: #fff; }
+
+    /* Resumo */
+    .summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+    .summary-box { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 12px; text-align: center; background: #f9fafb; }
+    .summary-box.highlight { border-color: #be123c; background: #fff1f2; }
+    .summary-label { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: .05em; }
+    .summary-label.red { color: #be123c; }
+    .summary-value { font-size: 20px; font-weight: 800; color: #111; margin-top: 2px; }
+    .summary-value.red { color: #be123c; }
+
+    /* Assinaturas */
+    .sig-row { display: flex; gap: 24px; margin-bottom: 16px; }
+    .sig-box { flex: 1; text-align: center; }
+    .sig-line { border-bottom: 1px solid #374151; height: 36px; margin-bottom: 4px; }
+    .sig-label { font-size: 10px; color: #6b7280; }
+
+    /* Rodapé */
+    .footer { border-top: 1px solid #e5e7eb; padding-top: 6px; font-size: 8px; color: #9ca3af; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+
+  <!-- Cabeçalho -->
+  <div class="header">
+    <div class="logo-wrap">
+      <div class="logo-box">L</div>
+      <div>
+        <div class="logo-name">LinceLog</div>
+        <div class="logo-sub">Sistema de Gestão Logística</div>
       </div>
     </div>
-  )
-}
-
-function InfoField({ label, value }) {
-  return (
-    <div style={{ marginBottom: 2 }}>
-      <span style={{ fontSize: 9, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        {label}:{' '}
-      </span>
-      <span style={{ fontSize: 11, fontWeight: 600, color: '#111827' }}>{value}</span>
+    <div>
+      <div class="doc-label">Pedido de Separação</div>
+      <div class="doc-number">${order?.order_number ?? '—'}</div>
     </div>
-  )
-}
+  </div>
 
-function SignatureBox({ label }) {
-  return (
-    <div style={{ textAlign: 'center', flex: 1 }}>
-      <div style={{ borderBottom: '1px solid #374151', height: 36, marginBottom: 4 }} />
-      <span style={{ fontSize: 10, color: '#6b7280' }}>{label}</span>
+  <!-- Dados do pedido -->
+  <div class="info-grid">
+    <div><div class="info-label">Cliente</div><div class="info-value">${order?.client ?? '—'}</div></div>
+    <div><div class="info-label">Cidade</div><div class="info-value">${order?.city ?? '—'}</div></div>
+    <div><div class="info-label">Data</div><div class="info-value">${date}</div></div>
+    <div><div class="info-label">Vendedor</div><div class="info-value">${order?.seller ?? '—'}</div></div>
+    <div><div class="info-label">Nº Pedido</div><div class="info-value">${order?.order_number ?? '—'}</div></div>
+    <div><div class="info-label">Status</div><div class="info-value">${(order?.status ?? '—').replace(/_/g, ' ')}</div></div>
+    ${order?.notes ? `<div style="grid-column:1/-1"><div class="info-label">Observações</div><div class="info-value">${order.notes}</div></div>` : ''}
+  </div>
+
+  <!-- Itens -->
+  <div class="section-title">Itens do Pedido</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:5%">#</th>
+        <th style="width:14%">Código</th>
+        <th style="width:46%">Produto</th>
+        <th style="width:8%;text-align:center">Un.</th>
+        <th style="width:13%;text-align:right">Qtd. Pedida</th>
+        <th style="width:14%;text-align:right">Qtd. Separada</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+    <tfoot>
+      <tr>
+        <td colspan="4" style="text-align:right">TOTAL</td>
+        <td style="text-align:right">${totalQty}</td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <!-- Resumo -->
+  <div class="summary">
+    <div class="summary-box">
+      <div class="summary-label">Total de Produtos</div>
+      <div class="summary-value">${items.length}</div>
     </div>
-  )
-}
+    <div class="summary-box">
+      <div class="summary-label">Total de Unidades</div>
+      <div class="summary-value">${totalQty}</div>
+    </div>
+    <div class="summary-box highlight">
+      <div class="summary-label red">Total de Caixas</div>
+      <div class="summary-value red">______</div>
+    </div>
+  </div>
 
-// ── Estilos inline ────────────────────────────────────────────────────────────
-const styles = {
-  header: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    borderBottom: '3px solid #be123c',
-    paddingBottom: 10,
-    marginBottom: 14,
-  },
-  logo: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 36,
-    height: 36,
-    background: '#be123c',
-    color: '#fff',
-    borderRadius: 8,
-    fontWeight: 800,
-    fontSize: 18,
-    marginRight: 10,
-    verticalAlign: 'middle',
-  },
-  logoName: { fontSize: 18, fontWeight: 800, color: '#111827', display: 'inline', verticalAlign: 'middle' },
-  logoSub:  { fontSize: 10, color: '#6b7280', marginTop: 2 },
-  docLabel: { fontSize: 11, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' },
-  docNumber: { fontSize: 20, fontWeight: 900, color: '#be123c', marginTop: 2 },
+  <!-- Assinaturas -->
+  <div class="sig-row">
+    <div class="sig-box"><div class="sig-line"></div><div class="sig-label">Separador</div></div>
+    <div class="sig-box"><div class="sig-line"></div><div class="sig-label">Conferência de Volumes</div></div>
+    <div class="sig-box"><div class="sig-line"></div><div class="sig-label">Faturamento / Liberação</div></div>
+  </div>
 
-  infoGrid: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr 1fr',
-    gap: '4px 16px',
-    background: '#f9fafb',
-    border: '1px solid #e5e7eb',
-    borderRadius: 6,
-    padding: '10px 14px',
-    marginBottom: 14,
-  },
+  <!-- Rodapé -->
+  <div class="footer">
+    <span>LinceLog — Documento gerado em ${new Date().toLocaleString('pt-BR')}</span>
+    <span>Pedido: ${order?.order_number ?? '—'}</span>
+  </div>
 
-  sectionTitle: {
-    fontSize: 9,
-    fontWeight: 700,
-    textTransform: 'uppercase',
-    letterSpacing: '0.08em',
-    color: '#6b7280',
-    marginBottom: 6,
-    borderBottom: '1px solid #e5e7eb',
-    paddingBottom: 4,
-  },
+  <script>
+    window.onload = function() {
+      window.print();
+      window.onafterprint = function() { window.close(); };
+    };
+  </script>
+</body>
+</html>`
 
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 10, marginBottom: 12 },
-  thead: { background: '#be123c', color: '#fff' },
-  th: {
-    padding: '6px 8px',
-    textAlign: 'left',
-    fontWeight: 700,
-    fontSize: 9,
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-    color: '#fff',
-  },
-  td: {
-    padding: '5px 8px',
-    borderBottom: '1px solid #f3f4f6',
-    color: '#111827',
-    fontSize: 10,
-  },
+    const win = window.open('', '_blank', 'width=900,height=700')
+    if (!win) { alert('Permita popups para imprimir.'); onClose(); return }
+    win.document.write(html)
+    win.document.close()
 
-  summaryRow: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr 1fr',
-    gap: 10,
-    marginBottom: 20,
-  },
-  summaryBox: {
-    border: '1px solid #e5e7eb',
-    borderRadius: 6,
-    padding: '8px 12px',
-    textAlign: 'center',
-    background: '#f9fafb',
-  },
-  summaryLabel: { fontSize: 9, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.05em' },
-  summaryValue: { fontSize: 20, fontWeight: 800, color: '#111827', marginTop: 2 },
+    // Fecha o componente após a janela de impressão fechar
+    const checkClosed = setInterval(() => {
+      if (win.closed) { clearInterval(checkClosed); onClose() }
+    }, 500)
 
-  sigRow: {
-    display: 'flex',
-    gap: 24,
-    marginBottom: 16,
-  },
+    return () => clearInterval(checkClosed)
+  }, [order, onClose])
 
-  footer: {
-    borderTop: '1px solid #e5e7eb',
-    paddingTop: 6,
-    fontSize: 8,
-    color: '#9ca3af',
-    display: 'flex',
-    justifyContent: 'space-between',
-  },
+  // Não renderiza nada na página principal
+  return null
 }
