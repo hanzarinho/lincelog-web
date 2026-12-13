@@ -31,7 +31,8 @@ export default function Expedition() {
   const handleExport = async (route) => {
     const data = await run(() => expeditionApi.export(route.id))
     if (data) {
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const exportData = data.data ?? data
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' })
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
       a.href = url; a.download = `roteiro-${route.route_number}.json`; a.click()
@@ -41,7 +42,7 @@ export default function Expedition() {
 
   const handlePrint = async (route) => {
     const data = await run(() => expeditionApi.manifest(route.id))
-    if (data) setPrintRoute(data)
+    if (data) setPrintRoute(data.data ?? data)
   }
 
   const columns = [
