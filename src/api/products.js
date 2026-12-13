@@ -18,4 +18,7 @@ export const productsApi = {
 
   movements: (id, params) =>
     api.get(`/api/products/${id}/movements`, { params }),
+
+  adjustStock: (id, data) =>
+    api.post(`/api/products/${id}/adjust-stock`, data),
 }

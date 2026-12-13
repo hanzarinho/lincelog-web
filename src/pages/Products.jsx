@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { productsApi } from '@/api'
-import { Button, Table, Modal, Input, Select, PageHeader, SearchBar, Pagination } from '@/components/ui'
-import { Plus } from 'lucide-react'
+import { Button, Table, Modal, Input, Select, PageHeader, SearchBar, Pagination, Textarea } from '@/components/ui'
+import { Plus, SlidersHorizontal, History } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApi } from '@/hooks/useApi'
 import { usePermission } from '@/hooks/usePermission'
@@ -11,13 +11,16 @@ const UNITS = ['UN', 'CX', 'KG', 'LT', 'MT', 'PC', 'PAR', 'RL']
 export default function Products() {
   const { hasRole } = usePermission()
   const canWrite    = hasRole('comprador', 'adm')
+  const isAdm       = hasRole('adm')
 
-  const [products,    setProducts]    = useState([])
-  const [meta,        setMeta]        = useState({ page: 1, total_pages: 1 })
-  const [search,      setSearch]      = useState('')
-  const [page,        setPage]        = useState(1)
-  const [showCreate,  setShowCreate]  = useState(false)
-  const [editProduct, setEditProduct] = useState(null)
+  const [products,     setProducts]     = useState([])
+  const [meta,         setMeta]         = useState({ page: 1, total_pages: 1 })
+  const [search,       setSearch]       = useState('')
+  const [page,         setPage]         = useState(1)
+  const [showCreate,   setShowCreate]   = useState(false)
+  const [editProduct,  setEditProduct]  = useState(null)
+  const [adjustTarget, setAdjustTarget] = useState(null)
+  const [historyTarget, setHistoryTarget] = useState(null)
 
   const { run, loading } = useApi()
 
@@ -33,7 +36,7 @@ export default function Products() {
     { key: 'name',      label: 'Produto' },
     { key: 'unit',      label: 'Un.' },
     { key: 'stock_qty', label: 'Estoque', render: (r) => (
-      <span className={r.stock_qty <= 0 ? 'text-red-600 font-medium' : 'text-gray-900'}>
+      <span className={r.stock_qty <= 0 ? 'text-red-600 font-semibold' : 'text-gray-900'}>
         {Number(r.stock_qty).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
       </span>
     )},
@@ -42,12 +45,30 @@ export default function Products() {
         {r.active ? 'Ativo' : 'Inativo'}
       </span>
     )},
-    canWrite && { key: 'actions', label: '', render: (r) => (
-      <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditProduct(r) }}>
-        Editar
-      </Button>
+    { key: 'actions', label: '', cellClassName: 'text-right', render: (r) => (
+      <div className="flex gap-1 justify-end">
+        {/* Histórico de movimentações — todos com acesso */}
+        <Button size="sm" variant="ghost" icon={History}
+          onClick={(e) => { e.stopPropagation(); setHistoryTarget(r) }} />
+
+        {/* Ajuste de estoque — apenas ADM */}
+        {isAdm && (
+          <Button size="sm" variant="ghost" icon={SlidersHorizontal}
+            className="text-brand-600"
+            onClick={(e) => { e.stopPropagation(); setAdjustTarget(r) }}>
+            Ajustar
+          </Button>
+        )}
+
+        {canWrite && (
+          <Button size="sm" variant="ghost"
+            onClick={(e) => { e.stopPropagation(); setEditProduct(r) }}>
+            Editar
+          </Button>
+        )}
+      </div>
     )},
-  ].filter(Boolean)
+  ]
 
   return (
     <div>
@@ -78,18 +99,232 @@ export default function Products() {
           onSaved={() => { setEditProduct(null); fetchProducts() }}
         />
       )}
+      {adjustTarget && (
+        <AdjustStockModal
+          product={adjustTarget}
+          onClose={() => setAdjustTarget(null)}
+          onSaved={() => { setAdjustTarget(null); fetchProducts() }}
+        />
+      )}
+      {historyTarget && (
+        <MovementsModal
+          product={historyTarget}
+          onClose={() => setHistoryTarget(null)}
+        />
+      )}
     </div>
   )
 }
 
+// ── Modal ajuste de estoque ───────────────────────────────────────────────────
+function AdjustStockModal({ product, onClose, onSaved }) {
+  const [mode,       setMode]       = useState('absolute')  // 'absolute' | 'incremental'
+  const [newQty,     setNewQty]     = useState(String(product.stock_qty))
+  const [adjustment, setAdjustment] = useState('')
+  const [reason,     setReason]     = useState('')
+
+  const { run, loading } = useApi({ showSuccess: true, successMsg: 'Estoque ajustado.' })
+
+  const handleSave = async () => {
+    if (!reason.trim()) { toast.error('O motivo é obrigatório.'); return }
+
+    const payload = { reason: reason.trim() }
+    if (mode === 'absolute') {
+      if (newQty === '') { toast.error('Informe o novo saldo.'); return }
+      payload.new_qty = parseFloat(newQty)
+    } else {
+      if (adjustment === '') { toast.error('Informe o valor de ajuste.'); return }
+      payload.adjustment = parseFloat(adjustment)
+    }
+
+    const result = await run(() => productsApi.adjustStock(product.id, payload))
+    if (result) onSaved()
+  }
+
+  const currentQty = Number(product.stock_qty)
+  const previewQty = mode === 'absolute'
+    ? (newQty !== '' ? parseFloat(newQty) : null)
+    : (adjustment !== '' ? currentQty + parseFloat(adjustment) : null)
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Ajuste de Estoque — ${product.name}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button icon={SlidersHorizontal} onClick={handleSave} loading={loading}>
+            Confirmar Ajuste
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {/* Saldo atual */}
+        <div className="rounded-lg bg-gray-50 border border-gray-200 px-4 py-3 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500 uppercase tracking-wider">Saldo Atual</p>
+            <p className="text-2xl font-bold text-gray-900 mt-0.5">
+              {currentQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+              <span className="text-sm font-normal text-gray-500 ml-1">{product.unit}</span>
+            </p>
+          </div>
+          {previewQty !== null && !isNaN(previewQty) && (
+            <div className="text-right">
+              <p className="text-xs text-gray-500 uppercase tracking-wider">Novo Saldo</p>
+              <p className={`text-2xl font-bold mt-0.5 ${
+                previewQty > currentQty ? 'text-emerald-600' :
+                previewQty < currentQty ? 'text-red-600' : 'text-gray-900'
+              }`}>
+                {previewQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                <span className="text-sm font-normal ml-1">{product.unit}</span>
+              </p>
+              {previewQty !== currentQty && (
+                <p className={`text-xs font-medium ${previewQty > currentQty ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {previewQty > currentQty ? '+' : ''}{(previewQty - currentQty).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Modo de ajuste */}
+        <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
+          {[
+            { value: 'absolute',    label: 'Saldo Absoluto' },
+            { value: 'incremental', label: 'Incremental (+/-)' },
+          ].map((m) => (
+            <button key={m.value} onClick={() => setMode(m.value)}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition-colors ${
+                mode === m.value ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'
+              }`}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'absolute' ? (
+          <Input
+            label="Novo saldo *"
+            type="number"
+            min="0"
+            step="0.001"
+            value={newQty}
+            onChange={(e) => setNewQty(e.target.value)}
+            placeholder={`Ex: ${currentQty}`}
+          />
+        ) : (
+          <Input
+            label="Valor de ajuste * (use negativo para diminuir)"
+            type="number"
+            step="0.001"
+            value={adjustment}
+            onChange={(e) => setAdjustment(e.target.value)}
+            placeholder="Ex: -10 ou +50"
+          />
+        )}
+
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-medium text-gray-700">
+            Motivo do ajuste * <span className="text-xs text-gray-400">(obrigatório — registrado no log)</span>
+          </label>
+          <textarea
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ex: Inventário físico realizado em 13/12/2026, correção de divergência..."
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+          <p className="text-xs text-amber-700">
+            ⚠️ Esta operação é registrada no log de auditoria com seu usuário, data/hora e motivo informado.
+          </p>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+// ── Modal histórico de movimentações ─────────────────────────────────────────
+function MovementsModal({ product, onClose }) {
+  const [movements, setMovements] = useState([])
+  const [loading,   setLoading]   = useState(true)
+
+  useEffect(() => {
+    productsApi.movements(product.id, { per_page: 50 })
+      .then(({ data }) => setMovements(data.data?.data ?? []))
+      .catch(() => toast.error('Erro ao carregar histórico.'))
+      .finally(() => setLoading(false))
+  }, [product.id])
+
+  const typeLabel = {
+    in:                  { label: 'Entrada',       color: 'text-emerald-600', symbol: '+' },
+    out:                 { label: 'Saída',          color: 'text-red-600',     symbol: '-' },
+    adjustment_in:       { label: 'Ajuste (+)',     color: 'text-blue-600',    symbol: '+' },
+    adjustment_out:      { label: 'Ajuste (-)',     color: 'text-orange-600',  symbol: '-' },
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Movimentações — ${product.name}`} size="lg">
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+        </div>
+      ) : movements.length === 0 ? (
+        <p className="text-sm text-gray-400 text-center py-8">Nenhuma movimentação registrada.</p>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-gray-200">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">Data</th>
+                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">Tipo</th>
+                <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase text-gray-500">Quantidade</th>
+                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">Referência</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {movements.map((m) => {
+                const t = typeLabel[m.movement_type] ?? { label: m.movement_type, color: 'text-gray-600', symbol: '' }
+                return (
+                  <tr key={m.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-2.5 text-gray-500 text-xs">
+                      {new Date(m.created_at).toLocaleString('pt-BR')}
+                    </td>
+                    <td className={`px-4 py-2.5 font-medium ${t.color}`}>{t.label}</td>
+                    <td className={`px-4 py-2.5 text-right font-bold ${t.color}`}>
+                      {t.symbol}{Number(m.quantity).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                    </td>
+                    <td className="px-4 py-2.5 text-gray-500 text-xs">
+                      {m.reference_type === 'manual_adjustment' ? 'Ajuste Manual' :
+                       m.reference_type === 'purchase_order'    ? 'Recebimento OC' :
+                       m.reference_type === 'order'             ? 'Pedido separado' :
+                       m.reference_type ?? '—'}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+// ── Modal criar/editar produto ────────────────────────────────────────────────
 function ProductModal({ product, onClose, onSaved }) {
   const isEdit = !!product
   const [form, setForm] = useState({
-    code: product?.code ?? '',
-    name: product?.name ?? '',
+    code:        product?.code        ?? '',
+    name:        product?.name        ?? '',
     description: product?.description ?? '',
-    unit: product?.unit ?? 'UN',
-    stock_qty: product?.stock_qty ?? 0,
+    unit:        product?.unit        ?? 'UN',
+    stock_qty:   product?.stock_qty   ?? 0,
   })
   const { run, loading } = useApi({ showSuccess: true, successMsg: isEdit ? 'Produto atualizado.' : 'Produto criado.' })
 
