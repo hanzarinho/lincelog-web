@@ -49,6 +49,12 @@ api.interceptors.response.use(
         await new Promise((resolve) => setTimeout(resolve, delay))
         return api(originalRequest)
       }
+      // Após 3 tentativas: se for rota autenticada, pode ser token inválido — desloga
+      const isAuthRoute = !!localStorage.getItem('access_token')
+      if (isAuthRoute && !originalRequest.url.includes('/auth/login')) {
+        _logout()
+        return Promise.reject(error)
+      }
     }
 
     // 401 e não é a própria rota de refresh
