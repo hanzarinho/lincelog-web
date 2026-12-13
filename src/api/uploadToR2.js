@@ -14,10 +14,13 @@ import axios from 'axios'
  * @returns {Promise<void>}
  */
 export async function uploadToR2(uploadUrl, file, onProgress) {
-  // Usa o mesmo content-type normalizado para evitar mismatch com a presigned URL
   const contentType = file.type || (file.name?.endsWith('.xml') ? 'text/xml' : 'application/octet-stream')
+  // Para XML, não envia Content-Type para evitar mismatch com a presigned URL
+  const isXml = file.name?.toLowerCase().endsWith('.xml')
+  const headers = isXml ? {} : { 'Content-Type': contentType }
+
   await axios.put(uploadUrl, file, {
-    headers: { 'Content-Type': contentType },
+    headers,
     onUploadProgress: (event) => {
       if (onProgress && event.total) {
         onProgress(Math.round((event.loaded / event.total) * 100))
