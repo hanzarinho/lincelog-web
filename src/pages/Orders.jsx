@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { ordersApi, clientsApi, productsApi } from '@/api'
 import { Button, Table, Badge, Modal, Input, Select, PageHeader, SearchBar, Pagination, ConfirmDialog } from '@/components/ui'
-import { Plus, Printer } from 'lucide-react'
+import { Plus, Printer, Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApi } from '@/hooks/useApi'
 import { usePermission } from '@/hooks/usePermission'
@@ -19,6 +19,17 @@ const STATUS_OPTIONS = [
   { value: 'erro',             label: 'Erro' },
 ]
 
+const STATUS_LABELS = {
+  pedido_gerado:    'Pedido Gerado',
+  em_separacao:     'Em Separação',
+  separado:         'Separado',
+  pedido_com_falta: 'Com Falta',
+  em_rota:          'Em Rota',
+  entregue:         'Entregue',
+  cancelado:        'Cancelado',
+  erro:             'Erro',
+}
+
 export default function Orders() {
   const { hasRole } = usePermission()
   const [orders,       setOrders]       = useState([])
@@ -27,8 +38,9 @@ export default function Orders() {
   const [search,       setSearch]       = useState('')
   const [page,         setPage]         = useState(1)
   const [showCreate,   setShowCreate]   = useState(false)
+  const [viewOrder,    setViewOrder]    = useState(null)   // modal de visualização
   const [printOrder,   setPrintOrder]   = useState(null)
-  const [loadingPrint, setLoadingPrint] = useState(false)
+  const [loadingView,  setLoadingView]  = useState(false)
   const [cancelTarget, setCancelTarget] = useState(null)
 
   const { run, loading } = useApi()
@@ -44,17 +56,23 @@ export default function Orders() {
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
-  const handlePrint = async (order) => {
-    setLoadingPrint(true)
+  // Carrega pedido completo (com itens) e abre o modal de visualização
+  const handleView = async (order) => {
+    setLoadingView(true)
     try {
       const { data } = await ordersApi.get(order.id)
-      setPrintOrder(data.data)
+      setViewOrder(data.data)
     } catch {
-      toast.error('Erro ao carregar itens do pedido.')
+      toast.error('Erro ao carregar pedido.')
     } finally {
-      setLoadingPrint(false)
+      setLoadingView(false)
     }
   }
+
+  const handlePrint = () => {
+    if (viewOrder) setPrintOrder(viewOrder)
+  }
+
   const handleCancel = async () => {
     const result = await run(() => ordersApi.cancel(cancelTarget.id))
     if (result !== null) { toast.success('Pedido cancelado.'); setCancelTarget(null); fetchOrders() }
@@ -67,14 +85,16 @@ export default function Orders() {
     { key: 'seller',       label: 'Vendedor' },
     { key: 'status',       label: 'Status', render: (r) => <Badge value={r.status} /> },
     { key: 'created_at',   label: 'Data', render: (r) => new Date(r.created_at).toLocaleDateString('pt-BR') },
-    { key: 'actions',      label: '', render: (r) => (
-      <div className="flex gap-1">
-        <Button size="sm" variant="ghost" icon={loadingPrint ? undefined : Printer}
-            loading={loadingPrint}
-            onClick={(e) => { e.stopPropagation(); handlePrint(r) }} />
+    { key: 'actions', label: '', render: (r) => (
+      <div className="flex gap-1 justify-end">
+        <Button size="sm" variant="ghost" icon={Eye} loading={loadingView}
+          onClick={(e) => { e.stopPropagation(); handleView(r) }} />
         {hasRole('vendedor', 'faturamento', 'adm') && !['entregue', 'cancelado'].includes(r.status) && (
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setCancelTarget(r) }}
-            className="text-red-500 hover:text-red-700">Cancelar</Button>
+          <Button size="sm" variant="ghost"
+            onClick={(e) => { e.stopPropagation(); setCancelTarget(r) }}
+            className="text-red-500 hover:text-red-700">
+            Cancelar
+          </Button>
         )}
       </div>
     )},
@@ -85,11 +105,9 @@ export default function Orders() {
       <PageHeader
         title="Pedidos"
         subtitle="Gerencie os pedidos de venda e acompanhe o status de cada um."
-        actions={
-          hasRole('vendedor', 'adm') && (
-            <Button icon={Plus} onClick={() => setShowCreate(true)}>Novo Pedido</Button>
-          )
-        }
+        actions={hasRole('vendedor', 'adm') && (
+          <Button icon={Plus} onClick={() => setShowCreate(true)}>Novo Pedido</Button>
+        )}
       />
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -104,13 +122,29 @@ export default function Orders() {
         </select>
       </div>
 
-      <Table columns={columns} data={orders} loading={loading} />
+      <Table
+        columns={columns}
+        data={orders}
+        loading={loading}
+        onRowClick={handleView}
+      />
       <Pagination page={meta.page} totalPages={meta.total_pages} onPageChange={setPage} />
 
       {showCreate && (
         <CreateOrderModal
           onClose={() => setShowCreate(false)}
           onCreated={() => { setShowCreate(false); fetchOrders() }}
+        />
+      )}
+
+      {/* Modal de visualização do pedido */}
+      {viewOrder && (
+        <OrderDetailModal
+          order={viewOrder}
+          onClose={() => setViewOrder(null)}
+          onPrint={handlePrint}
+          canCancel={hasRole('vendedor', 'faturamento', 'adm') && !['entregue', 'cancelado'].includes(viewOrder.status)}
+          onCancel={() => { setViewOrder(null); setCancelTarget(viewOrder) }}
         />
       )}
 
@@ -126,6 +160,195 @@ export default function Orders() {
         message={`Deseja cancelar o pedido ${cancelTarget?.order_number}? Esta ação não pode ser desfeita.`}
         confirmLabel="Cancelar Pedido"
       />
+    </div>
+  )
+}
+
+// ── Modal de visualização do pedido ──────────────────────────────────────────
+function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
+  const items = order?.items ?? []
+  const totalQty = items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Pedido ${order.order_number}`}
+      size="xl"
+      footer={
+        <div className="flex w-full items-center justify-between">
+          <div className="flex gap-2">
+            <Button variant="ghost" icon={Printer} onClick={onPrint} size="sm">
+              Imprimir
+            </Button>
+            {canCancel && (
+              <Button variant="danger" onClick={onCancel} size="sm">
+                Cancelar Pedido
+              </Button>
+            )}
+          </div>
+          <Button variant="secondary" onClick={onClose}>Fechar</Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-5">
+
+        {/* ── Status em destaque ─────────────────────────────────────────── */}
+        <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-5 py-4">
+          <div>
+            <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Status atual</p>
+            <Badge value={order.status} className="text-sm px-3 py-1" />
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Nº Pedido</p>
+            <p className="text-lg font-bold text-gray-900">{order.order_number}</p>
+          </div>
+        </div>
+
+        {/* ── Dados gerais ───────────────────────────────────────────────── */}
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <InfoField label="Cliente"       value={order.client ?? '—'} />
+          <InfoField label="Cidade"        value={order.city ?? '—'} />
+          <InfoField label="Vendedor"      value={order.seller ?? '—'} />
+          <InfoField label="Data"          value={order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : '—'} />
+          <InfoField label="Separador"     value={order.separator ?? '—'} />
+          <InfoField label="Total de Caixas" value={order.total_boxes ?? '—'} />
+          {order.notes && (
+            <div className="col-span-2 sm:col-span-3">
+              <InfoField label="Observações" value={order.notes} />
+            </div>
+          )}
+        </div>
+
+        {/* ── Itens do pedido ────────────────────────────────────────────── */}
+        <div>
+          <p className="mb-2 text-sm font-semibold text-gray-700">
+            Itens do Pedido <span className="text-gray-400 font-normal">({items.length})</span>
+          </p>
+
+          {items.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">
+              Nenhum item carregado.
+            </p>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-gray-200">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">#</th>
+                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">Código</th>
+                    <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase text-gray-500">Produto</th>
+                    <th className="px-4 py-2.5 text-center text-xs font-semibold uppercase text-gray-500">Un.</th>
+                    <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase text-gray-500">Quantidade</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {items.map((item, idx) => (
+                    <tr key={item.id ?? idx} className="hover:bg-gray-50">
+                      <td className="px-4 py-2.5 text-gray-400">{idx + 1}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs text-gray-600">{item.product_code ?? '—'}</td>
+                      <td className="px-4 py-2.5 font-medium text-gray-900">{item.product_name ?? '—'}</td>
+                      <td className="px-4 py-2.5 text-center text-gray-500">{item.unit ?? '—'}</td>
+                      <td className="px-4 py-2.5 text-right font-bold text-gray-900">
+                        {Number(item.quantity ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-brand-50 border-t-2 border-brand-200">
+                  <tr>
+                    <td colSpan={4} className="px-4 py-2.5 text-sm font-semibold text-brand-700 text-right">
+                      Total
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold text-brand-700">
+                      {totalQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* ── Linha do tempo do status ───────────────────────────────────── */}
+        <StatusTimeline status={order.status} />
+
+      </div>
+    </Modal>
+  )
+}
+
+// ── Campo de informação ───────────────────────────────────────────────────────
+function InfoField({ label, value }) {
+  return (
+    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2.5">
+      <p className="text-xs text-gray-500 uppercase tracking-wider mb-0.5">{label}</p>
+      <p className="text-sm font-semibold text-gray-900">{value}</p>
+    </div>
+  )
+}
+
+// ── Linha do tempo do status ──────────────────────────────────────────────────
+const TIMELINE = [
+  { status: 'pedido_gerado',    label: 'Gerado' },
+  { status: 'em_separacao',     label: 'Em Separação' },
+  { status: 'separado',         label: 'Separado' },
+  { status: 'em_rota',          label: 'Em Rota' },
+  { status: 'entregue',         label: 'Entregue' },
+]
+
+const TERMINAL_STATUS = { cancelado: 'Cancelado', erro: 'Erro', pedido_com_falta: 'Com Falta' }
+
+function StatusTimeline({ status }) {
+  if (TERMINAL_STATUS[status]) {
+    return (
+      <div className={`rounded-lg px-4 py-3 text-sm font-medium text-center ${
+        status === 'cancelado' ? 'bg-red-50 text-red-700 border border-red-200' :
+        status === 'pedido_com_falta' ? 'bg-orange-50 text-orange-700 border border-orange-200' :
+        'bg-red-50 text-red-700 border border-red-200'
+      }`}>
+        Status: {TERMINAL_STATUS[status]}
+      </div>
+    )
+  }
+
+  const currentIdx = TIMELINE.findIndex((s) => s.status === status)
+
+  return (
+    <div>
+      <p className="mb-3 text-xs text-gray-500 uppercase tracking-wider font-semibold">Progresso</p>
+      <div className="flex items-center gap-0">
+        {TIMELINE.map((step, idx) => {
+          const done    = idx < currentIdx
+          const current = idx === currentIdx
+          const pending = idx > currentIdx
+
+          return (
+            <div key={step.status} className="flex flex-1 items-center">
+              <div className="flex flex-col items-center flex-1">
+                <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
+                  done    ? 'bg-brand-600 border-brand-600 text-white' :
+                  current ? 'bg-white border-brand-600 text-brand-600' :
+                            'bg-white border-gray-300 text-gray-400'
+                }`}>
+                  {done ? '✓' : idx + 1}
+                </div>
+                <p className={`mt-1 text-xs text-center leading-tight ${
+                  current ? 'font-semibold text-brand-600' :
+                  done    ? 'text-gray-600' : 'text-gray-400'
+                }`}>
+                  {step.label}
+                </p>
+              </div>
+              {idx < TIMELINE.length - 1 && (
+                <div className={`h-0.5 flex-1 mx-1 mb-4 rounded ${
+                  done ? 'bg-brand-600' : 'bg-gray-200'
+                }`} />
+              )}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
