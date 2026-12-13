@@ -28,6 +28,7 @@ export default function Orders() {
   const [page,         setPage]         = useState(1)
   const [showCreate,   setShowCreate]   = useState(false)
   const [printOrder,   setPrintOrder]   = useState(null)
+  const [loadingPrint, setLoadingPrint] = useState(false)
   const [cancelTarget, setCancelTarget] = useState(null)
 
   const { run, loading } = useApi()
@@ -43,6 +44,17 @@ export default function Orders() {
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
+  const handlePrint = async (order) => {
+    setLoadingPrint(true)
+    try {
+      const { data } = await ordersApi.get(order.id)
+      setPrintOrder(data.data)
+    } catch {
+      toast.error('Erro ao carregar itens do pedido.')
+    } finally {
+      setLoadingPrint(false)
+    }
+  }
   const handleCancel = async () => {
     const result = await run(() => ordersApi.cancel(cancelTarget.id))
     if (result !== null) { toast.success('Pedido cancelado.'); setCancelTarget(null); fetchOrders() }
@@ -57,7 +69,9 @@ export default function Orders() {
     { key: 'created_at',   label: 'Data', render: (r) => new Date(r.created_at).toLocaleDateString('pt-BR') },
     { key: 'actions',      label: '', render: (r) => (
       <div className="flex gap-1">
-        <Button size="sm" variant="ghost" icon={Printer} onClick={(e) => { e.stopPropagation(); setPrintOrder(r) }} />
+        <Button size="sm" variant="ghost" icon={loadingPrint ? undefined : Printer}
+            loading={loadingPrint}
+            onClick={(e) => { e.stopPropagation(); handlePrint(r) }} />
         {hasRole('vendedor', 'faturamento', 'adm') && !['entregue', 'cancelado'].includes(r.status) && (
           <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setCancelTarget(r) }}
             className="text-red-500 hover:text-red-700">Cancelar</Button>
