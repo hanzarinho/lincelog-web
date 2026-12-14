@@ -37,10 +37,11 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config
 
-    // Retry automático para erros 500/502/503 (cold start do Render)
-    // Tenta até 3 vezes com espera progressiva — sem mostrar erro ao usuário durante retry
+    // Retry automático APENAS para erros de servidor transitórios (502, 503, 504)
+    // NÃO retentar 500 (pode ser erro de lógica como conflito, validação, etc.)
+    const status = error.response?.status
     if (
-      error.response?.status >= 500 &&
+      (status === 502 || status === 503 || status === 504) &&
       !originalRequest.url.includes('/auth/refresh')
     ) {
       originalRequest._retryCount = (originalRequest._retryCount || 0) + 1
@@ -49,7 +50,6 @@ api.interceptors.response.use(
         await new Promise((resolve) => setTimeout(resolve, delay))
         return api(originalRequest)
       }
-      // Após 3 tentativas esgotadas: NÃO faz logout — apenas propaga o erro
     }
 
     // 401 e não é a própria rota de refresh
