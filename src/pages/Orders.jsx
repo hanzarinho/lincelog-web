@@ -56,16 +56,28 @@ export default function Orders() {
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
-  // Carrega pedido completo (com itens) e abre o modal de visualização
+  // Carrega pedido completo (com itens) + invoice se existir
   const handleView = async (order) => {
     setLoadingView(true)
     try {
       const { data } = await ordersApi.get(order.id)
       const fullOrder = data.data
-      // Garante que has_invoice da listagem é preservado caso o detalhe não tenha
+
+      // Preserva has_invoice da listagem se o detalhe não trouxer
       if (!fullOrder.has_invoice && order.has_invoice) {
         fullOrder.has_invoice = true
       }
+
+      // Busca invoice junto com os dados do pedido
+      if (fullOrder.has_invoice || order.has_invoice) {
+        try {
+          const invRes = await billingApi.getInvoice(fullOrder.id)
+          fullOrder._invoice = invRes.data?.data ?? invRes.data
+        } catch (_) {
+          fullOrder._invoice = null
+        }
+      }
+
       setViewOrder(fullOrder)
     } catch {
       toast.error('Erro ao carregar pedido.')
@@ -73,8 +85,6 @@ export default function Orders() {
       setLoadingView(false)
     }
   }
-
-  const handlePrint = () => {
     if (viewOrder) setPrintOrder(viewOrder)
   }
 
@@ -173,19 +183,8 @@ export default function Orders() {
 function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   const items    = order?.items ?? []
   const totalQty = items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
-
-  const [invoice,      setInvoice]      = useState(null)
-  const [loadInvoice,  setLoadInvoice]  = useState(false)
-
-  // Busca NF-e sempre que o modal abrir — mesmo padrão do InvoiceFilesModal do Faturamento
-  useEffect(() => {
-    if (!order?.id) return
-    setLoadInvoice(true)
-    billingApi.getInvoice(order.id)
-      .then(({ data }) => setInvoice(data.data))
-      .catch(() => {})
-      .finally(() => setLoadInvoice(false))
-  }, [order?.id])
+  // Invoice já vem pré-carregada no objeto order._invoice
+  const invoice  = order?._invoice ?? null
 
   const openUrl = (url, label) => {
     if (!url) { toast.error(`${label} não disponível.`); return }
@@ -244,7 +243,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
         </div>
 
         {/* ── Nota Fiscal / Arquivos ─────────────────────────────────────── */}
-        {(invoice || loadInvoice) && (
+        {invoice && (
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-700">
               Nota Fiscal
@@ -252,14 +251,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
                 <span className="ml-2 text-xs font-normal text-gray-500">Nº {invoice.nfe_number}</span>
               )}
             </p>
-
-            {loadInvoice ? (
-              <div className="flex items-center gap-2 text-sm text-gray-400 py-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Carregando arquivos...
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
                 {/* DANFE PDF */}
                 <button
                   onClick={() => openUrl(invoice?.nfe_pdf_download, 'DANFE')}
@@ -291,7 +283,6 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
                   </button>
                 )}
               </div>
-            )}
           </div>
         )}
 
