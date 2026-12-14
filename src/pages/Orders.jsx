@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { ordersApi, clientsApi, productsApi, billingApi } from '@/api'
 import { Button, Table, Badge, Modal, Input, Select, PageHeader, SearchBar, Pagination, ConfirmDialog } from '@/components/ui'
-import { Plus, Printer, Eye, FileDown, FileCode, Receipt, Loader2 } from 'lucide-react'
+import { Plus, Printer, Eye, FileDown, FileCode, Receipt } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useApi } from '@/hooks/useApi'
 import { usePermission } from '@/hooks/usePermission'
@@ -19,17 +19,6 @@ const STATUS_OPTIONS = [
   { value: 'erro',             label: 'Erro' },
 ]
 
-const STATUS_LABELS = {
-  pedido_gerado:    'Pedido Gerado',
-  em_separacao:     'Em Separação',
-  separado:         'Separado',
-  pedido_com_falta: 'Com Falta',
-  em_rota:          'Em Rota',
-  entregue:         'Entregue',
-  cancelado:        'Cancelado',
-  erro:             'Erro',
-}
-
 export default function Orders() {
   const { hasRole } = usePermission()
   const [orders,       setOrders]       = useState([])
@@ -38,7 +27,7 @@ export default function Orders() {
   const [search,       setSearch]       = useState('')
   const [page,         setPage]         = useState(1)
   const [showCreate,   setShowCreate]   = useState(false)
-  const [viewOrder,    setViewOrder]    = useState(null)   // modal de visualização
+  const [viewOrder,    setViewOrder]    = useState(null)
   const [printOrder,   setPrintOrder]   = useState(null)
   const [loadingView,  setLoadingView]  = useState(false)
   const [cancelTarget, setCancelTarget] = useState(null)
@@ -56,19 +45,14 @@ export default function Orders() {
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
-  // Carrega pedido completo (com itens) + invoice se existir
   const handleView = async (order) => {
     setLoadingView(true)
     try {
       const { data } = await ordersApi.get(order.id)
       const fullOrder = data.data
-
-      // Preserva has_invoice da listagem se o detalhe não trouxer
       if (!fullOrder.has_invoice && order.has_invoice) {
         fullOrder.has_invoice = true
       }
-
-      // Busca invoice junto com os dados do pedido
       if (fullOrder.has_invoice || order.has_invoice) {
         try {
           const invRes = await billingApi.getInvoice(fullOrder.id)
@@ -77,7 +61,6 @@ export default function Orders() {
           fullOrder._invoice = null
         }
       }
-
       setViewOrder(fullOrder)
     } catch {
       toast.error('Erro ao carregar pedido.')
@@ -139,12 +122,7 @@ export default function Orders() {
         </select>
       </div>
 
-      <Table
-        columns={columns}
-        data={orders}
-        loading={loading}
-        onRowClick={handleView}
-      />
+      <Table columns={columns} data={orders} loading={loading} onRowClick={handleView} />
       <Pagination page={meta.page} totalPages={meta.total_pages} onPageChange={setPage} />
 
       {showCreate && (
@@ -154,7 +132,6 @@ export default function Orders() {
         />
       )}
 
-      {/* Modal de visualização do pedido */}
       {viewOrder && (
         <OrderDetailModal
           order={viewOrder}
@@ -181,11 +158,10 @@ export default function Orders() {
   )
 }
 
-// ── Modal de visualização do pedido ──────────────────────────────────────────
+// ── Modal de visualização ─────────────────────────────────────────────────────
 function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   const items    = order?.items ?? []
   const totalQty = items.reduce((s, i) => s + Number(i.quantity ?? 0), 0)
-  // Invoice já vem pré-carregada no objeto order._invoice
   const invoice  = order?._invoice ?? null
 
   const openUrl = (url, label) => {
@@ -194,21 +170,13 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={`Pedido ${order.order_number}`}
-      size="xl"
+    <Modal open onClose={onClose} title={`Pedido ${order.order_number}`} size="xl"
       footer={
         <div className="flex w-full items-center justify-between">
           <div className="flex gap-2">
-            <Button variant="ghost" icon={Printer} onClick={onPrint} size="sm">
-              Imprimir
-            </Button>
+            <Button variant="ghost" icon={Printer} onClick={onPrint} size="sm">Imprimir</Button>
             {canCancel && (
-              <Button variant="danger" onClick={onCancel} size="sm">
-                Cancelar Pedido
-              </Button>
+              <Button variant="danger" onClick={onCancel} size="sm">Cancelar Pedido</Button>
             )}
           </div>
           <Button variant="secondary" onClick={onClose}>Fechar</Button>
@@ -217,11 +185,11 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
     >
       <div className="flex flex-col gap-5">
 
-        {/* ── Status em destaque ─────────────────────────────────────────── */}
+        {/* Status */}
         <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-5 py-4">
           <div>
             <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Status atual</p>
-            <Badge value={order.status} className="text-sm px-3 py-1" />
+            <Badge value={order.status} />
           </div>
           <div className="text-right">
             <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Nº Pedido</p>
@@ -229,7 +197,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
           </div>
         </div>
 
-        {/* ── Dados gerais ───────────────────────────────────────────────── */}
+        {/* Dados gerais */}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <InfoField label="Cliente"         value={order.client ?? '—'} />
           <InfoField label="Cidade"          value={order.city ?? '—'} />
@@ -244,56 +212,50 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
           )}
         </div>
 
-        {/* ── Nota Fiscal / Arquivos ─────────────────────────────────────── */}
+        {/* Nota Fiscal */}
         {invoice && (
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-700">
               Nota Fiscal
-              {invoice?.nfe_number && (
+              {invoice.nfe_number && (
                 <span className="ml-2 text-xs font-normal text-gray-500">Nº {invoice.nfe_number}</span>
               )}
             </p>
             <div className="flex flex-wrap gap-2">
-                {/* DANFE PDF */}
+              <button
+                onClick={() => openUrl(invoice.nfe_pdf_download, 'DANFE')}
+                disabled={!invoice.nfe_pdf_download}
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <FileDown className="h-4 w-4 text-brand-600" />
+                DANFE (PDF)
+              </button>
+              <button
+                onClick={() => openUrl(invoice.nfe_xml_download, 'XML')}
+                disabled={!invoice.nfe_xml_download}
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <FileCode className="h-4 w-4 text-brand-600" />
+                XML da NF-e
+              </button>
+              {invoice.boleto_download && (
                 <button
-                  onClick={() => openUrl(invoice?.nfe_pdf_download, 'DANFE')}
-                  disabled={!invoice?.nfe_pdf_download}
-                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  onClick={() => openUrl(invoice.boleto_download, 'Boleto')}
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 transition-colors"
                 >
-                  <FileDown className="h-4 w-4 text-brand-600" />
-                  DANFE (PDF)
+                  <Receipt className="h-4 w-4 text-brand-600" />
+                  Boleto Bancário
                 </button>
-
-                {/* XML */}
-                <button
-                  onClick={() => openUrl(invoice?.nfe_xml_download, 'XML da NF-e')}
-                  disabled={!invoice?.nfe_xml_download}
-                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <FileCode className="h-4 w-4 text-brand-600" />
-                  XML da NF-e
-                </button>
-
-                {/* Boleto — só se existir */}
-                {invoice?.boleto_download && (
-                  <button
-                    onClick={() => openUrl(invoice.boleto_download, 'Boleto')}
-                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700"
-                  >
-                    <Receipt className="h-4 w-4 text-brand-600" />
-                    Boleto Bancário
-                  </button>
-                )}
-              </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* ── Itens do pedido ────────────────────────────────────────────── */}
+        {/* Itens */}
         <div>
           <p className="mb-2 text-sm font-semibold text-gray-700">
             Itens do Pedido <span className="text-gray-400 font-normal">({items.length})</span>
           </p>
-
           {items.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6 border border-dashed border-gray-200 rounded-lg">
               Nenhum item carregado.
@@ -325,9 +287,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
                 </tbody>
                 <tfoot className="bg-brand-50 border-t-2 border-brand-200">
                   <tr>
-                    <td colSpan={4} className="px-4 py-2.5 text-sm font-semibold text-brand-700 text-right">
-                      Total
-                    </td>
+                    <td colSpan={4} className="px-4 py-2.5 text-sm font-semibold text-brand-700 text-right">Total</td>
                     <td className="px-4 py-2.5 text-right font-bold text-brand-700">
                       {totalQty.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
                     </td>
@@ -338,7 +298,7 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
           )}
         </div>
 
-        {/* ── Linha do tempo do status ───────────────────────────────────── */}
+        {/* Progresso */}
         <StatusTimeline status={order.status} />
 
       </div>
@@ -346,21 +306,52 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
   )
 }
 
-// ── Campo de informação ───────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function InfoField({ label, value }) {
+  return (
+    <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2.5">
+      <p className="text-xs text-gray-500 uppercase tracking-wider mb-0.5">{label}</p>
+      <p className="text-sm font-semibold text-gray-900">{value}</p>
+    </div>
+  )
+}
+
+const TIMELINE = [
+  { status: 'pedido_gerado', label: 'Gerado' },
+  { status: 'em_separacao',  label: 'Em Separação' },
+  { status: 'separado',      label: 'Separado' },
+  { status: 'em_rota',       label: 'Em Rota' },
+  { status: 'entregue',      label: 'Entregue' },
+]
+
+const TERMINAL = { cancelado: 'Cancelado', erro: 'Erro', pedido_com_falta: 'Com Falta' }
+
+function StatusTimeline({ status }) {
+  if (TERMINAL[status]) {
+    return (
+      <div className={`rounded-lg px-4 py-3 text-sm font-medium text-center border ${
+        status === 'pedido_com_falta'
+          ? 'bg-orange-50 text-orange-700 border-orange-200'
+          : 'bg-red-50 text-red-700 border-red-200'
+      }`}>
+        Status: {TERMINAL[status]}
+      </div>
+    )
+  }
+
+  const currentIdx = TIMELINE.findIndex((s) => s.status === status)
 
   return (
     <div>
       <p className="mb-3 text-xs text-gray-500 uppercase tracking-wider font-semibold">Progresso</p>
-      <div className="flex items-center gap-0">
+      <div className="flex items-center">
         {TIMELINE.map((step, idx) => {
           const done    = idx < currentIdx
           const current = idx === currentIdx
-          const pending = idx > currentIdx
-
           return (
             <div key={step.status} className="flex flex-1 items-center">
               <div className="flex flex-col items-center flex-1">
-                <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
+                <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold border-2 ${
                   done    ? 'bg-brand-600 border-brand-600 text-white' :
                   current ? 'bg-white border-brand-600 text-brand-600' :
                             'bg-white border-gray-300 text-gray-400'
@@ -370,14 +361,10 @@ function OrderDetailModal({ order, onClose, onPrint, canCancel, onCancel }) {
                 <p className={`mt-1 text-xs text-center leading-tight ${
                   current ? 'font-semibold text-brand-600' :
                   done    ? 'text-gray-600' : 'text-gray-400'
-                }`}>
-                  {step.label}
-                </p>
+                }`}>{step.label}</p>
               </div>
               {idx < TIMELINE.length - 1 && (
-                <div className={`h-0.5 flex-1 mx-1 mb-4 rounded ${
-                  done ? 'bg-brand-600' : 'bg-gray-200'
-                }`} />
+                <div className={`h-0.5 flex-1 mx-1 mb-4 rounded ${done ? 'bg-brand-600' : 'bg-gray-200'}`} />
               )}
             </div>
           )
