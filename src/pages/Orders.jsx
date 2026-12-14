@@ -85,6 +85,8 @@ export default function Orders() {
       setLoadingView(false)
     }
   }
+
+  const handlePrint = () => {
     if (viewOrder) setPrintOrder(viewOrder)
   }
 
