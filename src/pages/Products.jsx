@@ -34,10 +34,21 @@ export default function Products() {
   const columns = [
     { key: 'code',      label: 'Código' },
     { key: 'name',      label: 'Produto' },
+    { key: 'category',  label: 'Categoria', render: (r) => r.category ?? '—' },
     { key: 'unit',      label: 'Un.' },
+    { key: 'price',     label: 'Preço', render: (r) => r.price > 0
+      ? `R$ ${Number(r.price).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : '—'
+    },
     { key: 'stock_qty', label: 'Estoque', render: (r) => (
-      <span className={r.stock_qty <= 0 ? 'text-red-600 font-semibold' : 'text-gray-900'}>
+      <span className={Number(r.stock_qty) <= Number(r.min_stock || 0) && r.min_stock > 0
+        ? 'text-red-600 font-semibold'
+        : r.stock_qty <= 0 ? 'text-red-600 font-semibold' : 'text-gray-900'
+      }>
         {Number(r.stock_qty).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}
+        {Number(r.min_stock) > 0 && Number(r.stock_qty) <= Number(r.min_stock) && (
+          <span className="ml-1 text-xs text-red-500">⚠ mín</span>
+        )}
       </span>
     )},
     { key: 'active', label: 'Status', render: (r) => (
@@ -325,8 +336,19 @@ function ProductModal({ product, onClose, onSaved }) {
     description: product?.description ?? '',
     unit:        product?.unit        ?? 'UN',
     stock_qty:   product?.stock_qty   ?? 0,
+    min_stock:   product?.min_stock   ?? 0,
+    price:       product?.price       ?? 0,
+    ipi:         product?.ipi         ?? 0,
+    discount:    product?.discount    ?? 0,
+    barcode:     product?.barcode     ?? '',
+    category:    product?.category    ?? '',
   })
   const { run, loading } = useApi({ showSuccess: true, successMsg: isEdit ? 'Produto atualizado.' : 'Produto criado.' })
+
+  const f = (field) => ({
+    value: form[field],
+    onChange: (e) => setForm({ ...form, [field]: e.target.value }),
+  })
 
   const handleSave = async () => {
     if (!form.code || !form.name) { toast.error('Código e nome são obrigatórios.'); return }
@@ -337,7 +359,7 @@ function ProductModal({ product, onClose, onSaved }) {
   }
 
   return (
-    <Modal open onClose={onClose} title={isEdit ? 'Editar Produto' : 'Novo Produto'} size="sm"
+    <Modal open onClose={onClose} title={isEdit ? 'Editar Produto' : 'Novo Produto'} size="lg"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
@@ -345,22 +367,53 @@ function ProductModal({ product, onClose, onSaved }) {
         </>
       }
     >
-      <div className="flex flex-col gap-3">
-        <Input label="Código *" value={form.code} disabled={isEdit}
-          onChange={(e) => setForm({ ...form, code: e.target.value })} />
-        <Input label="Nome *" value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Input label="Descrição" value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <Select label="Unidade" value={form.unit}
-          onChange={(e) => setForm({ ...form, unit: e.target.value })}>
-          {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-        </Select>
-        {!isEdit && (
-          <Input label="Estoque inicial" type="number" min="0" step="0.001" value={form.stock_qty}
-            onChange={(e) => setForm({ ...form, stock_qty: e.target.value })} />
-        )}
+      <div className="flex flex-col gap-4">
+
+        {/* Identificação */}
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Identificação</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Código *" disabled={isEdit} {...f('code')} />
+            <Input label="Código de Barras / EAN" {...f('barcode')} placeholder="Ex: 7891234567890" />
+            <div className="col-span-2">
+              <Input label="Nome *" {...f('name')} />
+            </div>
+            <Input label="Categoria / Grupo" {...f('category')} placeholder="Ex: Bebidas, Limpeza..." />
+            <Select label="Unidade" {...f('unit')}>
+              {['UN', 'CX', 'KG', 'LT', 'MT', 'PC', 'PAR', 'RL'].map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </Select>
+            <div className="col-span-2">
+              <Input label="Descrição" {...f('description')} />
+            </div>
+          </div>
+        </div>
+
+        {/* Preços e Impostos */}
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Preços e Impostos</p>
+          <div className="grid grid-cols-3 gap-3">
+            <Input label="Preço de Venda (R$)" type="number" min="0" step="0.0001" {...f('price')} placeholder="0,00" />
+            <Input label="IPI (%)" type="number" min="0" max="100" step="0.01" {...f('ipi')} placeholder="0,00" />
+            <Input label="Desconto (%)" type="number" min="0" max="100" step="0.01" {...f('discount')} placeholder="0,00" />
+          </div>
+        </div>
+
+        {/* Estoque */}
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Estoque</p>
+          <div className="grid grid-cols-2 gap-3">
+            {!isEdit && (
+              <Input label="Estoque Inicial" type="number" min="0" step="0.001" {...f('stock_qty')} />
+            )}
+            <Input label="Estoque Mínimo" type="number" min="0" step="0.001" {...f('min_stock')} placeholder="Alerta abaixo deste valor" />
+          </div>
+        </div>
+
       </div>
     </Modal>
+  )
+}
   )
 }
